@@ -22,6 +22,11 @@ export interface PeerInfo {
   seat: number | null;
   /** False while the peer is inside the reconnect grace period. */
   connected: boolean;
+  /**
+   * May send mic/camera now. Normally "is on a seat"; a token with `publish` (seats managed by
+   * your own backend) decides it instead.
+   */
+  canPublish?: boolean;
 }
 
 export interface SeatInfo {

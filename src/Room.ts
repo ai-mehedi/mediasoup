@@ -123,6 +123,7 @@ export class Room {
       peer.closeMedia();
       peer.name = claims.name;
       peer.avatar = claims.avatar ?? null;
+      peer.publish = claims.publish;
       // Keep an admin promotion made in the room unless the token says host.
       if (claims.role !== 'user' || peer.role !== 'admin') peer.role = claims.role;
       peer.connected = true;
@@ -138,6 +139,7 @@ export class Room {
       if (this.closed) throw new RtcError('NOT_FOUND', 'Room is closed');
       peer = new Peer(claims.sub, claims.name, claims.avatar ?? null, claims.role, socket, router, ip);
       peer.client = client;
+      peer.publish = claims.publish;
       peer.sessionId = store.openSession({
         roomId: this.id,
         userId: peer.id,
@@ -267,7 +269,7 @@ export class Room {
   // ───────────────────────────── transports ─────────────────────────────
 
   async createTransport(peer: Peer, direction: 'send' | 'recv'): Promise<TransportOptions> {
-    if (direction === 'send' && peer.seat === null) throw new RtcError('NOT_SEATED', 'Take a seat first');
+    if (direction === 'send' && !peer.canPublish) throw new RtcError('NOT_SEATED', 'Take a seat first');
     peer.transportByDirection(direction)?.close();
 
     const { router, worker } = peer.router;
@@ -310,7 +312,7 @@ export class Room {
     rtpParameters: unknown,
     source: MediaSource,
   ): Promise<{ id: string }> {
-    if (peer.seat === null) throw new RtcError('NOT_SEATED', 'Take a seat first');
+    if (!peer.canPublish) throw new RtcError('NOT_SEATED', 'Take a seat first');
     if ((source === 'mic') !== (kind === 'audio')) throw new RtcError('BAD_REQUEST', 'mic must be audio');
     if (kind === 'video' && !config.room.allowVideo) throw new RtcError('FORBIDDEN', 'Video is disabled');
     const transport = this.requireTransport(peer, transportId);

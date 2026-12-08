@@ -13,6 +13,11 @@ export const ClaimsSchema = z.object({
   name: z.string().min(1).max(64),
   avatar: z.string().max(512).nullish(),
   role: z.enum(['host', 'admin', 'user']).default('user'),
+  /**
+   * Seats managed by your own backend: true = may send mic/camera without taking a partyrtc seat,
+   * false = may never send. Leave it out to use partyrtc's seats.
+   */
+  publish: z.boolean().optional(),
 });
 export type Claims = z.infer<typeof ClaimsSchema>;
 
@@ -27,6 +32,7 @@ export interface MintInput {
   name: string;
   avatar?: string | null;
   role?: 'host' | 'admin' | 'user';
+  publish?: boolean;
   ttlSec?: number;
 }
 
@@ -38,6 +44,7 @@ export function mintToken(input: MintInput): string {
     name: input.name,
     avatar: input.avatar ?? null,
     role: input.role ?? 'user',
+    ...(input.publish === undefined ? {} : { publish: input.publish }),
   });
   return jwt.sign(claims, config.jwtSecret, { algorithm: 'HS256', expiresIn: input.ttlSec ?? 6 * 3600 });
 }

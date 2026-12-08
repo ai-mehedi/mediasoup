@@ -21,6 +21,8 @@ const MintSchema = z.object({
   name: z.string().min(1).max(64),
   avatar: z.string().max(512).nullish(),
   role: z.enum(['host', 'admin', 'user']).optional(),
+  /** Seats managed by your backend (see auth.ts). /dev/token passes it as the text "true"/"false". */
+  publish: z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]).optional(),
   ttlSec: z.number().int().min(60).max(7 * 24 * 3600).optional(),
 });
 

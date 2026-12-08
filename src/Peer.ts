@@ -32,6 +32,8 @@ export interface PeerNetStats {
 export class Peer {
   connected = true;
   seat: number | null = null;
+  /** From the token: true/false when your backend manages seats, undefined = partyrtc seats decide. */
+  publish: boolean | undefined = undefined;
   graceTimer: NodeJS.Timeout | null = null;
 
   readonly joinedAt = Date.now();
@@ -61,6 +63,11 @@ export class Peer {
     public ip: string | null,
   ) {}
 
+  /** May send mic/camera right now. */
+  get canPublish(): boolean {
+    return this.publish ?? this.seat !== null;
+  }
+
   get isStaff(): boolean {
     return this.role === 'host' || this.role === 'admin';
   }
@@ -73,6 +80,7 @@ export class Peer {
       role: this.role,
       seat: this.seat,
       connected: this.connected,
+      canPublish: this.canPublish,
     };
   }
 

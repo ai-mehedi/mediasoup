@@ -63,7 +63,27 @@ TURN_SECRET="$(get TURN_SECRET)";       TURN_SECRET="${TURN_SECRET:-$(rand 32)}"
 WEBHOOK_URL="$(get WEBHOOK_URL)";       WEBHOOK_SECRET="$(get WEBHOOK_SECRET)"
 CORES="$(nproc)"
 NUM_WORKERS="$(get NUM_WORKERS)";       NUM_WORKERS="${NUM_WORKERS:-$CORES}"
-RTC_PORT=40000
+
+# Media ports: RTC_PORT .. RTC_PORT+NUM_WORKERS-1 (UDP and TCP) must be free.
+# Stop our own server first so a re-run does not see its ports as busy.
+docker compose stop partyrtc >/dev/null 2>&1 || true
+ports_free() {
+  local p
+  for p in $(seq "$1" $(($1 + NUM_WORKERS - 1))); do
+    ss -Hltun "sport = :$p" | grep -q . && return 1
+  done
+  return 0
+}
+RTC_PORT="$(get RTC_PORT)"; RTC_PORT="${RTC_PORT:-40000}"
+if ! ports_free "$RTC_PORT"; then
+  warn "Ports $RTC_PORT-$((RTC_PORT + NUM_WORKERS - 1)) are used by another program:"
+  ss -ltunp | awk -v a="$RTC_PORT" -v b="$((RTC_PORT + NUM_WORKERS - 1))" '{n=split($5,x,":"); p=x[n]+0; if (p>=a && p<=b) print "    " $0}'
+  for try in 41000 42000 43000 44000 45000 46000 47000 48000 50000 51000; do
+    if ports_free "$try"; then RTC_PORT=$try; break; fi
+  done
+  ports_free "$RTC_PORT" || die "No free media port range found. Set RTC_PORT in .env by hand."
+  echo "using media ports $RTC_PORT-$((RTC_PORT + NUM_WORKERS - 1)) instead"
+fi
 
 say "Writing .env"
 [ -f "$ENV_FILE" ] && cp "$ENV_FILE" "$ENV_FILE.bak"

@@ -61,12 +61,22 @@ export async function startWorkers(): Promise<void> {
       setTimeout(() => process.exit(1), 1000);
     });
     const port = rtcPort + i;
-    const webRtcServer = await worker.createWebRtcServer({
-      listenInfos: [
-        { protocol: 'udp', ip: listenIp, announcedAddress, port },
-        { protocol: 'tcp', ip: listenIp, announcedAddress, port },
-      ],
-    });
+    const webRtcServer = await worker
+      .createWebRtcServer({
+        listenInfos: [
+          { protocol: 'udp', ip: listenIp, announcedAddress, port },
+          { protocol: 'tcp', ip: listenIp, announcedAddress, port },
+        ],
+      })
+      .catch((err: Error) => {
+        if (/address already in use/i.test(err.message)) {
+          log.error(
+            `Media port ${port} is already used by another program. Set RTC_PORT in .env to a free range ` +
+              `(${numWorkers} ports, UDP and TCP), open it in the firewall, then restart.`,
+          );
+        }
+        throw err;
+      });
     workers.push({ index: i, worker, webRtcServer, load: 0 });
   }
   log.info('mediasoup workers started', {

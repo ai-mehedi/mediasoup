@@ -7,6 +7,7 @@
  * (real Chrome clients) to measure audio forwarding CPU.
  *
  *   JWT_SECRET=... node loadtest/signaling.mjs --url https://rtc.example.com --listeners 1000 --speakers 9
+ *   Without JWT_SECRET, tokens come from the server's /dev/token (server needs DEV_TOKENS=true).
  */
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
@@ -21,13 +22,18 @@ const LISTENERS = Number(args.listeners ?? 1000);
 const SPEAKERS = Number(args.speakers ?? 9);
 const RATE = Number(args.rate ?? 100); // joins per second
 const HOLD = Number(args.hold ?? 20); // seconds to stay connected
-const SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-me';
+const SECRET = process.env.JWT_SECRET;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : NaN);
 
-function token(i, role) {
-  return jwt.sign({ sub: `${role}-${i}`, roomId: ROOM, name: `${role} ${i}`, role: role === 'speaker' && i === 0 ? 'host' : 'user' }, SECRET, { algorithm: 'HS256', expiresIn: '1h' });
+async function token(i, role) {
+  const claims = { sub: `${role}-${i}`, roomId: ROOM, name: `${role} ${i}`, role: role === 'speaker' && i === 0 ? 'host' : 'user' };
+  if (SECRET) return jwt.sign(claims, SECRET, { algorithm: 'HS256', expiresIn: '1h' });
+  const q = new URLSearchParams({ userId: claims.sub, roomId: ROOM, name: claims.name, role: claims.role });
+  const r = await fetch(`${URL}/dev/token?${q}`);
+  if (!r.ok) throw Object.assign(new Error(`dev/token HTTP ${r.status}`), { code: 'NO_DEV_TOKENS' });
+  return (await r.json()).token;
 }
 
 function opusRtp() {
@@ -45,7 +51,7 @@ const err = (code) => (stats.errors[code] = (stats.errors[code] ?? 0) + 1);
 const sockets = [];
 
 async function client(i, role) {
-  const socket = io(URL, { transports: ['websocket'], auth: { token: token(i, role) }, reconnection: false, timeout: 20000 });
+  const socket = io(URL, { transports: ['websocket'], auth: { token: await token(i, role) }, reconnection: false, timeout: 20000 });
   sockets.push(socket);
   socket.on('presence', () => stats.presenceMsgs++);
   socket.on('seats', () => stats.seatsMsgs++);

@@ -71,7 +71,7 @@ Day to day:
 docker compose ps                    # what is running
 docker compose logs -f partyrtc      # server logs   (caddy, coturn for the others)
 git pull && docker compose up -d --build   # update
-docker compose restart partyrtc      # after editing .env  (phones reconnect by themselves)
+docker compose up -d                 # after editing .env (recreates the server; phones reconnect by themselves)
 ```
 
 Without Docker: `npm ci && npm run build && node --env-file=.env dist/index.js` under systemd or pm2,

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>partyrtc test room</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+  form, .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input, select, button { font: inherit; padding: 6px 10px; }
+  .seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 12px 0; }
+  .seat { border: 1px solid #8884; border-radius: 12px; padding: 10px; text-align: center; min-height: 64px; cursor: pointer; }
+  .seat.speaking { outline: 3px solid #2ea043; }
+  .seat .who { font-weight: 600; }
+  .seat small { opacity: .7; display: block; }
+  #stats { font-family: ui-monospace, monospace; font-size: 13px; }
+  #log { height: 160px; overflow: auto; border: 1px solid #8884; padding: 8px; font-size: 13px; border-radius: 8px; }
+  .bad { color: #d1242f; } .good { color: #2ea043; }
+</style>
+</head>
+<body>
+<h1>partyrtc test room</h1>
+<form id="joinForm">
+  <input name="roomId" value="test-room" required />
+  <input name="name" placeholder="Your name" required />
+  <select name="role"><option value="user">user</option><option value="host">host</option><option value="admin">admin</option></select>
+  <button>Join</button>
+</form>
+<div class="bar">
+  <span id="status">idle</span>
+  <button id="seatBtn" disabled>Take seat</button>
+  <button id="micBtn" disabled>Mic off</button>
+  <button id="leaveBtn" disabled>Leave</button>
+  <span id="invite" hidden>Invited to seat <b id="inviteSeat"></b>
+    <button id="acceptBtn">Accept</button><button id="declineBtn">Decline</button></span>
+</div>
+<div id="stats"></div>
+<div class="seats" id="seats"></div>
+<form id="chatForm"><input name="text" placeholder="Say something" style="flex:1" /><button>Send</button></form>
+<div id="log"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

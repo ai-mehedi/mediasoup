@@ -1,0 +1,25 @@
+# On the media server:  cp .env.example .env  (fill it in)  then
+#   docker compose -f deploy/docker-compose.yml up -d --build
+# Host networking on purpose: Docker's NAT / userland proxy on UDP adds latency
+# and packet loss, the #1 cause of "laggy" self-hosted WebRTC.
+services:
+  partyrtc:
+    build: ..
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../.env
+    volumes:
+      - partyrtc-data:/data          # SQLite usage history for the dashboard
+    ulimits:
+      nofile: { soft: 1048576, hard: 1048576 }
+
+  coturn:
+    image: coturn/coturn:4.7
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      # - /etc/letsencrypt:/etc/letsencrypt:ro   # for turns: on 443
+
+volumes:
+  partyrtc-data:

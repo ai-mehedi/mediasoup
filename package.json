@@ -1,0 +1,34 @@
+{
+  "name": "partyrtc-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "mediasoup SFU + Socket.IO signaling for live audio party rooms",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run build:dashboard && tsx watch --env-file-if-exists=.env src/index.ts",
+    "build": "tsc -p . && npm run build:dashboard",
+    "build:dashboard": "tsc -p dashboard && esbuild dashboard/src/app.ts --bundle --minify --format=esm --target=es2020 --outfile=dashboard/dist/app.js",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "typecheck": "tsc --noEmit -p . && tsc -p dashboard",
+    "loadtest": "node loadtest/signaling.mjs",
+    "loadtest:media": "node loadtest/media.mjs"
+  },
+  "dependencies": {
+    "mediasoup": "^3.34.1",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.12",
+    "jsonwebtoken": "^9.0.3",
+    "playwright-core": "^1.65.2",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

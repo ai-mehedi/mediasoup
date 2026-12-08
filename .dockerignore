@@ -1,0 +1,6 @@
+node_modules
+dist
+dashboard/dist
+data
+.env
+.git

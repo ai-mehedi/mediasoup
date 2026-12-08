@@ -1,0 +1,20 @@
+# HTTPS for signaling (Socket.IO / WebSocket), dashboard and REST API.
+# Certificates come from Let's Encrypt automatically and renew by themselves.
+# Audio/video does NOT pass through here: phones send it straight to mediasoup over UDP.
+{
+	email {$ACME_EMAIL}
+	# Pin Let's Encrypt so coturn finds the certificate at a fixed path.
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+{$DOMAIN} {
+	reverse_proxy 127.0.0.1:{$UPSTREAM_PORT} {
+		# Keep WebSockets and the dashboard's live stream (SSE) open.
+		flush_interval -1
+		stream_timeout 24h
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

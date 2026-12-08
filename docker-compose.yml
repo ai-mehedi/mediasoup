@@ -1,0 +1,68 @@
+# Production stack. Run ./deploy/setup.sh once (it writes .env), then:
+#   docker compose up -d --build        start / update
+#   docker compose logs -f partyrtc     server logs
+#
+# Every service uses host networking on purpose: Docker's NAT / userland proxy on UDP
+# adds latency and packet loss, the #1 cause of "laggy" self-hosted WebRTC.
+#
+#   caddy     :80, :443         HTTPS (automatic Let's Encrypt) -> 127.0.0.1:3000
+#   partyrtc  127.0.0.1:3000    signaling, dashboard, REST API
+#             :40000+ UDP/TCP   audio/video (one port per CPU core)
+#   coturn    :3478 UDP/TCP, :5349 TLS, 49160-49999 UDP relay   (fallback for blocked networks)
+
+services:
+  partyrtc:
+    build: .
+    image: partyrtc-server
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 127.0.0.1          # only reachable through Caddy
+      TRUST_PROXY: "true"
+      DATA_DIR: /data
+    volumes:
+      - partyrtc-data:/data    # SQLite usage history for the dashboard
+    ulimits:
+      nofile: { soft: 1048576, hard: 1048576 }
+    logging: &logging
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  caddy:
+    image: caddy:2.10
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?run ./deploy/setup.sh first}
+      ACME_EMAIL: ${ACME_EMAIL:?run ./deploy/setup.sh first}
+      UPSTREAM_PORT: ${PORT:-3000}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data       # certificates (also read by coturn for TLS)
+      - caddy-config:/config
+    logging: *logging
+
+  coturn:
+    image: coturn/coturn:4.7
+    network_mode: host
+    restart: unless-stopped
+    user: "0:0"                # needs to read Caddy's certificate files
+    volumes:
+      - ./deploy/turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - caddy-data:/caddy:ro
+    command:
+      - -c
+      - /etc/coturn/turnserver.conf
+      - --realm=${DOMAIN}
+      - --static-auth-secret=${TURN_SECRET:?run ./deploy/setup.sh first}
+      - --external-ip=${TURN_EXTERNAL_IP:-${ANNOUNCED_ADDRESS}}
+      - --allowed-peer-ip=${ANNOUNCED_ADDRESS}
+      - --cert=/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${DOMAIN}/${DOMAIN}.crt
+      - --pkey=/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${DOMAIN}/${DOMAIN}.key
+    logging: *logging
+
+volumes:
+  partyrtc-data:
+  caddy-data:
+  caddy-config:

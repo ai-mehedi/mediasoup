@@ -24,8 +24,8 @@ const io = new Server(server, {
 });
 attachSignaling(io);
 
-server.listen(config.port, () => {
-  log.info('partyrtc server listening', { port: config.port, devTokens: config.devTokens });
+server.listen(config.port, config.host, () => {
+  log.info('partyrtc server listening', { host: config.host, port: config.port, devTokens: config.devTokens });
   if (config.devTokens) log.warn('DEV_TOKENS is on: anyone can mint tokens. Turn it off in production.');
   if (config.adminPassword) log.info(`dashboard: http://localhost:${config.port}/dashboard/`);
 });

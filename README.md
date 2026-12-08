@@ -7,7 +7,7 @@ Socket.IO signaling, a built-in **admin dashboard**, usage history and load-test
 ```
  phone app ──(1) join token──► your app backend (signs a JWT with JWT_SECRET)
      │
-     ├─(2) signaling  wss://rtc.example.com  ──► this server (Node.js)
+     ├─(2) signaling  https://rtc.example.com  ──► this server (Node.js)
      │                                               │ controls
      └─(3) audio/video over UDP :40000+ ──────────► mediasoup workers (1 per CPU core)
 
@@ -36,27 +36,46 @@ DEV_TOKENS=true npm run dev # http://localhost:3000/dashboard/  (password: admin
 
 Open `http://<your-LAN-IP>:3000/test/` in two browser tabs (one as `host`) to talk between them.
 
-## Deploy (Ubuntu 22.04/24.04, Docker)
+## Deploy with Docker (Ubuntu 22.04/24.04)
+
+Everything runs in Docker: the server, **Caddy** (HTTPS with automatic Let's Encrypt certificates)
+and **coturn** (TURN relay). All use host networking, so UDP media has no Docker NAT in the way.
 
 1. **Server**: dedicated CPU cores (not shared/burstable), close to your users
-   (South Asia → Singapore or Mumbai). 1 Gbps network. See *Capacity* below.
-2. **Firewall / security group**: open
-   - TCP 80, 443 (nginx → signaling + dashboard)
-   - UDP **and** TCP `40000` … `40000 + cores − 1` (media)
-   - for coturn: UDP+TCP 3478, TCP 5349 or 443, UDP 49160–49999
-3. **Configure**:
+   (South Asia → Singapore or Mumbai), 1 Gbps network. See *Capacity* below.
+2. **DNS**: add an `A` record `rtc.yourdomain.com → server public IP`.
+   On Cloudflare set it to **DNS only (grey cloud)**: the proxy does not carry WebRTC media.
+3. **Cloud firewall / security group**, inbound:
+
+   | Port | Protocol | For |
+   |---|---|---|
+   | 80, 443 | TCP | HTTPS (signaling, dashboard, API) and certificate checks |
+   | 443 | UDP | HTTP/3 (optional) |
+   | 40000 … 40000 + cores − 1 | **UDP and TCP** | audio/video |
+   | 3478 | UDP and TCP | TURN |
+   | 5349 | TCP | TURN over TLS |
+   | 49160 – 49999 | UDP | TURN relay |
+
+4. **Install and start** (installs Docker if missing, writes `.env` with random secrets,
+   tunes the kernel, opens ufw ports, starts everything, waits for the certificate):
    ```bash
    git clone https://github.com/ai-mehedi/mediasoup.git && cd mediasoup
-   cp .env.example .env          # set JWT_SECRET, API_KEY, ADMIN_PASSWORD, ANNOUNCED_ADDRESS (public IP)
-   sudo cp deploy/sysctl-partyrtc.conf /etc/sysctl.d/99-partyrtc.conf && sudo sysctl --system
+   sudo ./deploy/setup.sh rtc.yourdomain.com you@yourdomain.com
    ```
-   Edit `deploy/turnserver.conf`: `static-auth-secret` (= `TURN_SECRET`), `realm`, `external-ip`.
-4. **Run**: `docker compose -f deploy/docker-compose.yml up -d --build`
-5. **TLS**: put `deploy/nginx.conf` in front of port 3000 (`certbot --nginx`). Media does not go through nginx.
-6. Open `https://rtc.example.com/dashboard/` and check the **Health checks** card: it shows what is
-   wrong with the setup in plain words (private IP announced, no TURN, UDP blocked…).
+   It prints the dashboard URL and password at the end. Secrets are in `.env`.
+5. Open `https://rtc.yourdomain.com/dashboard/` and check the **Health checks** card.
 
-Without Docker: `npm ci && npm run build && node --env-file=.env dist/index.js` under systemd or pm2.
+Day to day:
+
+```bash
+docker compose ps                    # what is running
+docker compose logs -f partyrtc      # server logs   (caddy, coturn for the others)
+git pull && docker compose up -d --build   # update
+docker compose restart partyrtc      # after editing .env  (phones reconnect by themselves)
+```
+
+Without Docker: `npm ci && npm run build && node --env-file=.env dist/index.js` under systemd or pm2,
+with your own HTTPS proxy and coturn.
 
 ### TURN, UDP, CDN: what you need
 
@@ -64,7 +83,7 @@ Without Docker: `npm ci && npm run build && node --env-file=.env dist/index.js` 
 |---|---|---|
 | **UDP** | **Yes** | The fast path. Most phones connect over UDP directly to mediasoup. |
 | **TCP fallback** | Built in | mediasoup also listens on TCP on the same ports, for networks that block UDP. |
-| **TURN (coturn)** | **Yes, as a fallback** | About 5–10 % of users are on networks (offices, hotels, some carriers) that only allow 443. TURN over TLS on 443 gets them in. The dashboard counts relayed users. |
+| **TURN (coturn)** | **Yes, as a fallback** | Included in docker-compose. About 5–10 % of users are on networks (offices, hotels, some carriers) that block UDP. They go through TURN over TCP 3478 or TLS 5349. The dashboard counts relayed users. For networks that allow only port 443, run coturn on a second IP with `tls-listening-port=443`. |
 | **CDN** | **No** | CDNs serve HLS with 5–30 s delay. Live talk needs WebRTC straight to your server. For far-away regions, add another media server there instead. |
 
 ## Your app backend
@@ -137,5 +156,6 @@ src/            server (TypeScript)
 dashboard/      admin dashboard (no framework, bundled with esbuild)
 test-client/    browser test pages served at /test/ when DEV_TOKENS=true
 loadtest/       signaling.mjs (1000+ clients), media.mjs (real Chrome WebRTC clients)
-deploy/         docker-compose (host networking), coturn, nginx, sysctl
+docker-compose.yml  server + Caddy (HTTPS) + coturn, host networking
+deploy/         setup.sh, Caddyfile, turnserver.conf, sysctl
 ```

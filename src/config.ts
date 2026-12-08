@@ -42,6 +42,8 @@ const devTokens = bool('DEV_TOKENS', false);
 
 export const config = {
   port: num('PORT', 3000),
+  /** Bind address for HTTP/Socket.IO. 127.0.0.1 when a reverse proxy (Caddy/nginx) is in front. */
+  host: str('HOST', '0.0.0.0'),
   corsOrigin: str('CORS_ORIGIN', '*'),
   logLevel: str('LOG_LEVEL', 'info') as 'debug' | 'info' | 'warn' | 'error',
 

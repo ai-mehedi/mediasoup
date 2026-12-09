@@ -129,7 +129,22 @@ registerJob('provision', async (ctx) => {
     const password = ctx.ephemeral.password;
 
     ctx.step('Connect');
-    if (!server.keyInstalled && !password) throw new Error('The SSH password is needed for the first setup');
+    if (!server.keyInstalled && !password) {
+      // No password: works when the panel's public key was already put on the server by hand
+      // (Settings shows it) and the login user may sudo without a password.
+      try {
+        const probe = await connect({ ...server, keyInstalled: true }, ctx);
+        try {
+          await probe.script('true', { label: 'Check root access' });
+        } finally {
+          probe.close();
+        }
+      } catch (e) {
+        throw new Error(`The SSH password is needed for the first setup (the panel key does not work yet: ${(e as Error).message})`);
+      }
+      server = updateServer(server.id, { keyInstalled: true });
+      ctx.log('The panel key was already installed: no password needed');
+    }
     let ssh = await connect(server, ctx, password);
     try {
       if (!server.keyInstalled) {

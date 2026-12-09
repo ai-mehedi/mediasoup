@@ -182,7 +182,8 @@ export function adminRoutes(app: FastifyInstance): void {
     host: HOST,
     sshPort: z.coerce.number().int().min(1).max(65535).default(22),
     sshUser: z.string().trim().min(1).max(32).regex(/^[a-z_][a-z0-9_-]*$/).default('root'),
-    password: z.string().min(1).max(500),
+    // Empty: the panel's own key must already be on the server (Settings shows it).
+    password: z.string().max(500).optional(),
     domain: z.union([DOMAIN, z.literal('')]).optional(),
     region: z.string().trim().max(40).optional(),
     countries: z.array(COUNTRY).max(60).default([]),
@@ -199,7 +200,7 @@ export function adminRoutes(app: FastifyInstance): void {
     if (listServers().some((s) => s.host === b.host)) throw new HttpError(409, 'This IP / host is already in the fleet');
     if (b.domain && listServers().some((s) => s.domain === b.domain)) throw new HttpError(409, 'This domain is already used by another server');
     const s = createServer({ name: b.name, host: b.host, sshPort: b.sshPort, sshUser: b.sshUser, domain: b.domain || null, region: b.region || null, countries: b.countries, maxPeers: b.maxPeers ?? 1000, autoHeal: b.autoHeal });
-    const job = enqueue('provision', { serverId: s.id, payload: { releaseId: b.releaseId, disablePasswordLogin: b.disablePasswordLogin }, ephemeral: { password: b.password }, createdBy: actorOf(req).name });
+    const job = enqueue('provision', { serverId: s.id, payload: { releaseId: b.releaseId, disablePasswordLogin: b.disablePasswordLogin }, ephemeral: b.password ? { password: b.password } : {}, createdBy: actorOf(req).name });
     audit(actorOf(req), 'server.add', s.name, { host: b.host, user: b.sshUser });
     return { server: publicServer(s), jobId: job.id };
   });
@@ -262,7 +263,6 @@ export function adminRoutes(app: FastifyInstance): void {
     const s = serverOr404(req.params.id);
     const b = z.object({ password: z.string().max(500).optional(), releaseId: z.string().optional(), disablePasswordLogin: z.boolean().default(false) }).parse(req.body ?? {});
     busyGuard(s.id);
-    if (!s.keyInstalled && !b.password) throw new HttpError(400, 'The SSH password is needed for the first setup');
     const job = enqueue('provision', { serverId: s.id, payload: { releaseId: b.releaseId, disablePasswordLogin: b.disablePasswordLogin }, ephemeral: b.password ? { password: b.password } : {}, createdBy: actorOf(req).name });
     audit(actorOf(req), 'server.setup', s.name);
     return { jobId: job.id };

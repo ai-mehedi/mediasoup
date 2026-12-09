@@ -64,7 +64,7 @@ async function addServerModal(): Promise<void> {
     h('p', { class: 'muted' }, 'A fresh Ubuntu 22.04 / 24.04 machine. The password is used once to install the panel\'s SSH key and is never stored.'),
     h('div', { class: 'form-2' }, field('Name', name), field('IP address', host)),
     h('div', { class: 'form-2' }, field('SSH user', sshUser), field('SSH port', sshPort)),
-    field('SSH password', password),
+    field('SSH password', password, 'Leave empty if you already put the panel SSH key (Settings) on the server.'),
     field('Domain', domain, 'An A record pointing to the IP (DNS only, grey cloud). Left empty: set up with Cloudflare later.'),
     h('div', { class: 'form-2' }, field('Region', region), field('Max people', maxPeers)),
     field('Countries served first', countries, 'Country codes, space separated. Empty = any country.'),
@@ -75,7 +75,7 @@ async function addServerModal(): Promise<void> {
     {
       label: 'Add and set up', cls: 'btn primary', onClick: async (m) => {
         const r = await api.post<{ server: Server; jobId: number }>('servers', {
-          name: name.value, host: host.value, sshPort: Number(sshPort.value), sshUser: sshUser.value, password: password.value,
+          name: name.value, host: host.value, sshPort: Number(sshPort.value), sshUser: sshUser.value, password: password.value || undefined,
           domain: domain.value.trim(), region: region.value.trim() || undefined, countries: splitCountries(countries.value), maxPeers: Number(maxPeers.value),
           autoHeal: autoHeal.input.checked, disablePasswordLogin: noPw.input.checked, releaseId: release.value || undefined,
         });

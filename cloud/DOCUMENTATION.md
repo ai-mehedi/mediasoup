@@ -727,17 +727,21 @@ Start each new region with **one 8-core server**. Add a second one when peak bus
 
 ### Laravel (backend)
 
-1. Add `.env`:
+Momoin keeps placing lives and signing tokens itself (`MediaServerPool`, `PartyRtcService`, the
+`media_servers` table = Admin -> Live servers). The panel keeps that list up to date:
 
-   ```
-   PARTYRTC_CLOUD_URL=https://cloud.momoin.app
-   PARTYRTC_CLOUD_KEY=prtc_live_...
-   ```
+1. In Momoin, **Admin -> Settings -> Live video -> PartyRTC fleet token**: set a long random value.
+2. In the panel, **Settings -> Momoin fallback list**: the backend URL (e.g. `https://api.momoin.app`)
+   and the same token. **Test** checks it; **Sync Momoin** on a server pushes it now.
+3. From then on the panel calls `PUT|PATCH|GET|DELETE {backend}/api/v1/fleet/media-servers/fleet-{id}`:
+   - adds a server after setup, or takes over one entered by hand with the same address;
+   - pushes new secrets after **Rotate secrets** (tokens keep working);
+   - drains / disables, so no new lives go there;
+   - asks how many lives are still on a server (`data.live_count`) before an update;
+   - removes it with the server.
+4. Ending a live closes its room on the media server (`POST /v1/rooms/{room}/close`).
 
-2. `PartyRtcService::mediaPayload()` calls `POST /v1/rooms/stream-{id}/join` and returns `{url, token}` to the app, the same shape as today.
-3. Kick, close and so on go to `/v1/rooms/{room}/kick|close`.
-4. Webhook endpoint `/api/partyrtc/webhook` (verify signature) for `room.closed` and similar.
-5. Keep the existing multi-server code (`media_servers` table, already built) as the **fallback** when the panel doesn't answer (§13.6). The panel keeps that table up to date.
+The panel's own `POST /v1/rooms/{room}/join` is for other apps; Momoin does not need it.
 
 ### App
 

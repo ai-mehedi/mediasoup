@@ -28,14 +28,14 @@ export const momoin = {
 
   async call<T>(method: string, s: Pick<Server, 'id'>, body?: unknown): Promise<T | null> {
     const base = getSetting('momoinUrl').replace(/\/+$/, '');
-    const url = `${base}/api/fleet/media-servers/${encodeURIComponent(this.key(s))}`;
+    const url = `${base}/api/v1/fleet/media-servers/${encodeURIComponent(this.key(s))}`;
     const { status, data } = await fetchJson<T & { message?: string }>(url, {
       method,
       headers: { authorization: `Bearer ${getSetting('momoinToken')}`, accept: 'application/json', 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (status === 404 && method !== 'PUT') return null;
-    if (status === 401 || status === 403) throw new Error('Momoin backend refused the fleet token (check Settings, and FLEET_API_TOKEN in the backend .env)');
+    if (status === 401 || status === 403) throw new Error('Momoin backend refused the fleet token (it must match "PartyRTC fleet token" in Momoin Admin -> Settings -> Live video)');
     if (status >= 400) throw new Error(`Momoin backend answered HTTP ${status}${data?.message ? `: ${data.message}` : ''}`);
     return data;
   },
@@ -64,8 +64,8 @@ export const momoin = {
   /** Lives the backend has placed on this server that are still on air. */
   async liveCount(s: Server): Promise<number | null> {
     if (!this.configured()) return null;
-    const r = await this.call<{ live_count: number }>('GET', s);
-    return r?.live_count ?? null;
+    const r = await this.call<{ data?: { live_count?: number } }>('GET', s);
+    return r?.data?.live_count ?? null;
   },
 
   async remove(s: Server): Promise<void> {

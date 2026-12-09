@@ -227,6 +227,24 @@ describe('releases', () => {
     assert.equal(again.id, r.id);
   });
 
+  test('different builds of the same commit in the same second get their own ids', async () => {
+    const { Readable } = await import('node:stream');
+    const { execFileSync } = await import('node:child_process');
+    const ids = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      const dir = fs.mkdtempSync(path.join(tmp, 'same-commit'));
+      for (const f of releases.REQUIRED_FILES) {
+        fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+        fs.writeFileSync(path.join(dir, f), f === 'package.json' ? '{"version":"1.0.0"}' : `build ${i}`);
+      }
+      const tarFile = path.join(dir, '..', `same-${i}.tar.gz`);
+      execFileSync('tar', ['-czf', tarFile, '-C', dir, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+      const r = await releases.releaseFromUpload(Readable.from(fs.readFileSync(tarFile)), { createdBy: 'test', commitSha: 'abcdef1234567' });
+      ids.add(r.id);
+    }
+    assert.equal(ids.size, 3);
+  });
+
   test('rejects an archive that is not PartyRTC', async () => {
     const dir = fs.mkdtempSync(path.join(tmp, 'x'));
     fs.writeFileSync(path.join(dir, 'package.json'), '{}');

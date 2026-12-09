@@ -57,7 +57,9 @@ function newId(commit?: string | null): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   const stamp = `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
-  return `r${stamp}-${(commit ?? crypto.randomBytes(3).toString('hex')).slice(0, 7)}`;
+  const id = `r${stamp}-${(commit ?? crypto.randomBytes(3).toString('hex')).slice(0, 7)}`;
+  // Two different builds of one commit in the same second (e.g. with local changes): keep both.
+  return getRelease(id) ? `${id}-${crypto.randomBytes(2).toString('hex')}` : id;
 }
 
 async function fileSha256(file: string): Promise<string> {

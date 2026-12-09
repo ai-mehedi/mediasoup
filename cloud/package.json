@@ -1,0 +1,33 @@
+{
+  "name": "partyrtc-fleet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Control plane for PartyRTC media servers: provisioning over SSH, rolling releases, health, auto-heal",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "npm run build:ui && tsx watch --env-file-if-exists=.env src/index.ts",
+    "build": "tsc -p . && npm run build:ui",
+    "build:ui": "tsc -p ui && esbuild ui/src/app.ts --bundle --minify --format=esm --target=es2020 --outfile=ui/dist/app.js",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "typecheck": "tsc --noEmit -p . && tsc -p ui",
+    "test": "node --import tsx --test test/*.test.ts",
+    "release": "node --env-file-if-exists=.env scripts/release.mjs",
+    "user": "node --env-file-if-exists=.env dist/cli.js"
+  },
+  "dependencies": {
+    "@fastify/static": "^9.3.0",
+    "fastify": "^5.12.8",
+    "ssh2": "^1.17.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/ssh2": "^1.15.6",
+    "esbuild": "^0.25.12",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9"
+  }
+}

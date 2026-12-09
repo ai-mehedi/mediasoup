@@ -1,0 +1,52 @@
+# PartyRTC Cloud: control panel + load balancer. Run ./deploy/setup.sh once (it writes .env), then:
+#   docker compose up -d --build     start / update
+#   docker compose logs -f fleet     panel logs (the first-start setup code is printed here)
+#
+#   caddy  :80, :443        HTTPS (automatic Let's Encrypt) -> fleet:8080
+#   fleet  :8080 (internal) panel, app API (/v1), media server webhooks (/hooks)
+#
+# Run the panel on its own small server (2 vCPU / 4 GB), not on a media server: both need :443.
+
+services:
+  fleet:
+    build: .
+    image: partyrtc-cloud
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8080
+      TRUST_PROXY: "true"
+      DATA_DIR: /data
+      PUBLIC_URL: https://${DOMAIN:?run ./deploy/setup.sh first}
+      SOURCE_DIR: ${SOURCE_DIR_IN_CONTAINER:-}
+    volumes:
+      - fleet-data:/data                      # database, releases, SSH key (back this up)
+      # "Build release from folder": mount the media server code read-only.
+      - ${SOURCE_DIR:-./deploy/empty}:/source:ro
+    logging: &logging
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?run ./deploy/setup.sh first}
+      ACME_EMAIL: ${ACME_EMAIL:?run ./deploy/setup.sh first}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [fleet]
+    logging: *logging
+
+volumes:
+  fleet-data:
+  caddy-data:
+  caddy-config:

@@ -29,6 +29,26 @@ export interface PeerNetStats {
   updatedAt: number;
 }
 
+export interface WeakNetState {
+  audioOnly: boolean;
+  /** Bad samples in a row while video is on. */
+  badSamples: number;
+  /** Video is back on for a test until then (null = not testing). */
+  trialUntil: number | null;
+  nextTrialAt: number;
+  backoffMs: number;
+  since: number | null;
+}
+
+export const freshWeakNet = (): WeakNetState => ({
+  audioOnly: false,
+  badSamples: 0,
+  trialUntil: null,
+  nextTrialAt: 0,
+  backoffMs: 0,
+  since: null,
+});
+
 export class Peer {
   connected = true;
   seat: number | null = null;
@@ -50,6 +70,10 @@ export class Peer {
   readonly transports = new Map<string, ms.WebRtcTransport<TransportAppData>>();
   readonly producers = new Map<string, ms.Producer<ProducerAppData>>();
   readonly consumers = new Map<string, ms.Consumer>();
+  /** Weak network mode (see weakNet.ts). */
+  weakNet: WeakNetState = freshWeakNet();
+  /** Video consumers paused by weak network mode (resumed when video is tried again). */
+  readonly netPausedVideo = new Set<string>();
   readonly messageBucket = new TokenBucket(5, 10);
   readonly statsBucket = new TokenBucket(0.5, 3);
 
@@ -147,6 +171,7 @@ export class Peer {
         return !!cam && !cam.paused;
       })(),
       listening: this.consumers.size,
+      audioOnly: this.weakNet.audioOnly && this.weakNet.trialUntil === null,
       net: this.net,
       phone: fresh,
       avgRttMs: this.avgRttMs(),

@@ -1,4 +1,4 @@
-type Child = Node | string | number | null | undefined | false | Child[];
+export type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown> | null;
 
 /**
@@ -84,8 +84,35 @@ export function rttLevel(ms: number | null | undefined): Level | null {
   return ms < 120 ? 'good' : ms < 250 ? 'warning' : 'serious';
 }
 
-export function tile(label: string, value: string, note?: string | Node): HTMLElement {
-  return h('div', { class: 'tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null);
+/** Line icons (24×24, stroke) for navigation and KPI tiles. */
+const ICONS: Record<string, string[]> = {
+  overview: ['M3 13h8V3H3z', 'M13 21h8V11h-8z', 'M13 3v6h8V3z', 'M3 21h8v-6H3z'],
+  rooms: ['M3 10a9 9 0 0 1 18 0', 'M7 10a5 5 0 0 1 10 0', 'M12 10v.01', 'M5 14h14v6H5z'],
+  usage: ['M3 3v18h18', 'M7 15l4-4 3 3 5-6'],
+  events: ['M4 6h16', 'M4 12h16', 'M4 18h10'],
+  server: ['M3 4h18v6H3z', 'M3 14h18v6H3z', 'M7 7h.01', 'M7 17h.01'],
+  users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
+  mic: ['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3', 'M19 10v2a7 7 0 0 1-14 0v-2', 'M12 19v3'],
+  bandwidth: ['M7 17V7', 'M3 11l4-4 4 4', 'M17 7v10', 'M13 13l4 4 4-4'],
+  cpu: ['M6 6h12v12H6z', 'M9 9h6v6H9z', 'M9 2v4', 'M15 2v4', 'M9 18v4', 'M15 18v4', 'M2 9h4', 'M2 15h4', 'M18 9h4', 'M18 15h4'],
+  ping: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+  alert: ['M12 9v4', 'M12 17h.01', 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0'],
+  clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', 'M12 6v6l4 2'],
+  moon: ['M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8'],
+  logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'M16 17l5-5-5-5', 'M21 12H9'],
+};
+
+export function icon(name: keyof typeof ICONS | string, size = 18): SVGSVGElement {
+  const el = svg('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon' });
+  for (const d of ICONS[name] ?? []) el.append(svg('path', { d }));
+  return el;
+}
+
+export function tile(label: string, value: string, note?: string | Node, iconName?: string): HTMLElement {
+  return h('div', { class: 'tile' },
+    h('div', { class: 'tile-head' }, h('div', { class: 'label' }, label), iconName ? h('span', { class: 'tile-icon' }, icon(iconName, 16)) : null),
+    h('div', { class: 'value' }, value),
+    note ? h('div', { class: 'note' }, note) : null);
 }
 
 export function card(title: string, body: Child, right?: Child, hint?: string): HTMLElement {

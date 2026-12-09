@@ -44,41 +44,84 @@ export interface WorkerEntry {
 }
 
 const workers: WorkerEntry[] = [];
+const diedListeners = new Set<(index: number) => void>();
+/** Restarts in the last 10 minutes: a worker that keeps crashing restarts the whole process instead. */
+const recentRestarts: number[] = [];
 
-export async function startWorkers(): Promise<void> {
+/** Called when a worker died and its replacement is running (rooms on it must be closed). */
+export function onWorkerReplaced(fn: (index: number) => void): void {
+  diedListeners.add(fn);
+}
+
+async function createEntry(index: number): Promise<WorkerEntry> {
   const { numWorkers, listenIp, announcedAddress, rtcPort, logLevel } = config.mediasoup;
-  for (let i = 0; i < numWorkers; i++) {
-    const worker = await mediasoup.createWorker({
-      logLevel,
-      // Only used by router-to-router pipe transports on 127.0.0.1.
-      rtcMinPort: 20000 + i * 1000,
-      rtcMaxPort: 20000 + i * 1000 + 999,
-    });
-    worker.on('died', (err) => {
-      // A dead worker loses all its rooms' media. Exit and let the supervisor
-      // (systemd / docker restart policy / pm2) start a clean process.
-      log.error('mediasoup worker died, exiting', { pid: worker.pid, err: String(err) });
-      setTimeout(() => process.exit(1), 1000);
-    });
-    const port = rtcPort + i;
-    const webRtcServer = await worker
-      .createWebRtcServer({
+  const worker = await mediasoup.createWorker({
+    logLevel,
+    // Only used by router-to-router pipe transports on 127.0.0.1.
+    rtcMinPort: 20000 + index * 1000,
+    rtcMaxPort: 20000 + index * 1000 + 999,
+  });
+  const port = rtcPort + index;
+  let webRtcServer: ms.WebRtcServer | undefined;
+  // After a crash the dead worker's port can take a moment to be released.
+  for (let attempt = 0; !webRtcServer; attempt++) {
+    try {
+      webRtcServer = await worker.createWebRtcServer({
         listenInfos: [
           { protocol: 'udp', ip: listenIp, announcedAddress, port },
           { protocol: 'tcp', ip: listenIp, announcedAddress, port },
         ],
-      })
-      .catch((err: Error) => {
-        if (/address already in use/i.test(err.message)) {
-          log.error(
-            `Media port ${port} is already used by another program. Set RTC_PORT in .env to a free range ` +
-              `(${numWorkers} ports, UDP and TCP), open it in the firewall, then restart.`,
-          );
-        }
-        throw err;
       });
-    workers.push({ index: i, worker, webRtcServer, load: 0 });
+    } catch (err) {
+      const inUse = /address already in use/i.test((err as Error).message);
+      if (inUse && attempt < 10 && workers.length > 0) {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
+      }
+      if (inUse) {
+        log.error(
+          `Media port ${port} is already used by another program. Set RTC_PORT in .env to a free range ` +
+            `(${numWorkers} ports, UDP and TCP), open it in the firewall, then restart.`,
+        );
+      }
+      worker.close();
+      throw err;
+    }
   }
+  const entry: WorkerEntry = { index, worker, webRtcServer, load: 0 };
+  worker.on('died', (err) => void handleDied(entry, err));
+  return entry;
+}
+
+/**
+ * A dead worker loses the media of the rooms on it, but the other cores are fine: start a new
+ * worker on the same port and close only the affected rooms with 'server_restart', which makes
+ * the phones rejoin by themselves. A worker that keeps dying restarts the whole process.
+ */
+async function handleDied(entry: WorkerEntry, err: unknown): Promise<void> {
+  const now = Date.now();
+  while (recentRestarts.length && recentRestarts[0]! < now - 10 * 60_000) recentRestarts.shift();
+  recentRestarts.push(now);
+  log.error('mediasoup worker died', { index: entry.index, pid: entry.worker.pid, err: String(err) });
+  if (recentRestarts.length > Math.max(3, workers.length)) {
+    log.error('mediasoup workers keep dying, restarting the process');
+    setTimeout(() => process.exit(1), 1000);
+    return;
+  }
+  try {
+    const replacement = await createEntry(entry.index);
+    workers[workers.indexOf(entry)] = replacement;
+    log.warn('mediasoup worker restarted', { index: entry.index, pid: replacement.worker.pid });
+    for (const fn of diedListeners) fn(entry.index);
+  } catch (e) {
+    log.error('could not restart mediasoup worker, exiting', { index: entry.index, err: String(e) });
+    setTimeout(() => process.exit(1), 1000);
+  }
+}
+
+export async function startWorkers(): Promise<void> {
+  const { numWorkers, announcedAddress, rtcPort } = config.mediasoup;
+  for (let i = 0; i < numWorkers; i++) workers.push(await createEntry(i));
   log.info('mediasoup workers started', {
     count: workers.length,
     announcedAddress,

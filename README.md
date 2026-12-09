@@ -22,6 +22,8 @@ Socket.IO signaling, a built-in **admin dashboard**, usage history and load-test
 - **Video**: 3-layer simulcast (180p/360p/720p). Each viewer gets the layer their phone and network can handle, so weak phones get a lower picture instead of freezing. Viewers can also pick low/medium/high per tile
 - **1000+ people per room**: a room spreads across every CPU core (`PEERS_PER_ROUTER`); joins/leaves are batched so phones are not flooded
 - **Reconnect**: a phone switching Wi-Fi ↔ 4G keeps its seat for 20 s and its mic comes back on by itself; ICE restart on network change
+- **Weak network mode**: when a viewer's network can't carry even the lowest video layer, their video is paused (last frame stays) while audio keeps playing smoothly; video is tried again after 20 s, then 40 s, 80 s … (max 2 min). The phone gets a `weakNetwork` event; the dashboard shows "audio only"
+- **Crash recovery**: if one CPU core's mediasoup worker crashes, only that core restarts (same port) and only its rooms close with `server_restart`, so phones rejoin by themselves; the other cores keep running. A worker that keeps crashing restarts the whole process
 - **Speaking indicators** every 300 ms, chat/reactions, system messages (gifts) from your backend
 - **Dashboard** (`/dashboard/`): online now, rooms, people on mic, bandwidth, CPU per core, ping and packet loss per user, UDP/TCP/relay mix, phone models, usage minutes per day, top rooms/users, live event log, kick/mute/ban/close from the browser, setup health checks
 - **Usage history** in SQLite (built into Node, no extra service): sessions, minutes, on-mic minutes, per-minute metrics
@@ -104,11 +106,14 @@ REST API (header `x-api-key: API_KEY`):
 | Endpoint | Purpose |
 |---|---|
 | `POST /v1/token` `{userId, roomId, name, avatar?, role?, ttlSec?}` | Mint a join token (alternative to signing yourself) |
+| `GET /v1/load` | Rooms, people, CPU and bandwidth of this server, for a backend that spreads lives over several servers |
 | `GET /v1/rooms` · `GET /v1/rooms/:id` | Live rooms / one room |
 | `POST /v1/rooms/:id/broadcast` `{type, data}` | System message, e.g. a gift after you charged coins |
 | `POST /v1/rooms/:id/kick` `{peerId, ban?}` | Remove someone |
+| `POST /v1/rooms/:id/mute` `{peerId, muted}` | Mute a seat (the user cannot unmute) or allow the mic again |
 | `POST /v1/rooms/:id/close` | End a room |
 | `GET /health` | Rooms, people, load per core (for uptime monitors) |
+| `GET /metrics` | Prometheus metrics (rooms, people, bandwidth, CPU per core, ping, poor / audio-only connections). Also accepts `Authorization: Bearer API_KEY`, so in `prometheus.yml` set `authorization: { credentials: <API_KEY> }` |
 
 Webhooks (`WEBHOOK_URL`): `room.created`, `room.closed`, `peer.joined`, `peer.left`, `seat.taken`,
 `seat.left`, signed with header `x-partyrtc-signature` = hex HMAC-SHA256(body, `WEBHOOK_SECRET`).

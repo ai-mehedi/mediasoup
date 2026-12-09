@@ -201,4 +201,9 @@ export interface ServerEvents {
   message: RoomMessage;
   kicked: { reason: 'kicked' | 'banned' | 'replaced' | 'room_closed' };
   roomClosed: { reason: string };
+  /**
+   * Weak network mode: true = your network is too weak for video right now, so video is paused
+   * (audio keeps playing) and tried again later; false = video is back. Show a small notice.
+   */
+  weakNetwork: { audioOnly: boolean };
 }

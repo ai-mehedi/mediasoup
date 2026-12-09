@@ -8,10 +8,14 @@ import { allRooms } from './rooms.js';
 import { attachSignaling } from './signaling.js';
 import { startMetrics } from './metrics.js';
 import { store } from './store.js';
-import { closeWorkers, startWorkers } from './workers.js';
+import { closeWorkers, onWorkerReplaced, startWorkers } from './workers.js';
 
 store.closeDangling(Date.now());
 await startWorkers();
+// A crashed CPU core: close only its rooms; the phones rejoin on the restarted worker.
+onWorkerReplaced((index) => {
+  for (const room of allRooms()) if (room.workerIndexes().includes(index)) room.close('server_restart');
+});
 startMetrics();
 
 const server = http.createServer((req, res) => void handleHttp(req, res));

@@ -24,6 +24,7 @@ import {
   type VideoQuality,
 } from './protocol.js';
 import { store } from './store.js';
+import { holdVideo, resetWeakNet } from './weakNet.js';
 import { getWorkers, mediaCodecs, pickWorker, type WorkerEntry } from './workers.js';
 
 export interface RouterEntry {
@@ -93,6 +94,8 @@ export class Room {
     const room = new Room(id, io, onClosed);
     await room.addRouter();
     room.logId = store.roomOpened(id, room.createdAt);
+    // Closes the room if the join that created it fails and nobody else comes.
+    room.emptyTimer = setTimeout(() => room.peers.size === 0 && room.close('empty'), config.room.emptyRoomTtlMs);
     log.info('room created', { roomId: id });
     recordEvent('room.created', id);
     return room;
@@ -121,6 +124,7 @@ export class Room {
       }
       peer.clearGrace();
       peer.closeMedia();
+      resetWeakNet(peer);
       peer.name = claims.name;
       peer.avatar = claims.avatar ?? null;
       peer.publish = claims.publish;
@@ -392,7 +396,10 @@ export class Room {
       appData: { peerId: owner.peer.id, source: owner.producer.appData.source },
     });
     peer.consumers.set(consumer.id, consumer);
-    consumer.observer.once('close', () => peer.consumers.delete(consumer.id));
+    consumer.observer.once('close', () => {
+      peer.consumers.delete(consumer.id);
+      peer.netPausedVideo.delete(consumer.id);
+    });
     consumer.on('producerclose', () => {
       peer.socket.emit('consumerClosed', { consumerId: consumer.id } satisfies ServerEvents['consumerClosed']);
     });
@@ -416,6 +423,8 @@ export class Room {
 
   async resumeConsumer(peer: Peer, consumerId: string): Promise<void> {
     const consumer = this.requireConsumer(peer, consumerId);
+    // Weak network mode: this person gets audio only for now; video comes back with the others.
+    if (consumer.kind === 'video' && holdVideo(peer, consumer.id)) return;
     await consumer.resume();
     // First video frame right away instead of waiting for the next periodic keyframe.
     if (consumer.kind === 'video') await consumer.requestKeyFrame();

@@ -197,6 +197,16 @@ function stream(req: IncomingMessage, res: ServerResponse): void {
   });
 }
 
+/** Client IP: behind Caddy every request comes from 127.0.0.1, so honour X-Forwarded-For when TRUST_PROXY is set. */
+export function requestIp(req: IncomingMessage): string {
+  if (config.trustProxy) {
+    const fwd = req.headers['x-forwarded-for'];
+    const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  return req.socket.remoteAddress ?? 'unknown';
+}
+
 /** Returns true when it handled the request. */
 export async function handleAdmin(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   if (!url.pathname.startsWith('/admin/api/')) return false;
@@ -205,7 +215,7 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, url
     return true;
   }
   const route = url.pathname.slice('/admin/api/'.length);
-  const ip = req.socket.remoteAddress ?? 'unknown';
+  const ip = requestIp(req);
 
   if (route === 'login' && req.method === 'POST') {
     let bucket = loginBuckets.get(ip);

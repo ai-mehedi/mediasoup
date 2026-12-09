@@ -42,13 +42,13 @@ export const overviewPage: Page = (main) => {
     if (!s) return;
     const lvl = rttLevel(s.p95RttMs);
     tiles.replaceChildren(
-      tile('Online now', fmt.int(s.peers), `${fmt.int(s.rooms)} live rooms`),
-      tile('On mic seats', fmt.int(s.seated), `${fmt.int(s.speakers)} mics on · ${fmt.int(s.cameras)} cameras`),
-      tile('Bandwidth out', fmt.bitrate(s.bitrateOut), `in ${fmt.bitrate(s.bitrateIn)}`),
-      tile('Busiest CPU core', fmt.pct(s.cpuMax), `average ${fmt.pct(s.cpuAvg)}`),
-      tile('Ping (avg / slowest 5%)', s.avgRttMs === null ? '–' : `${s.avgRttMs} ms`, lvl ? status(lvl, `p95 ${fmt.ms(s.p95RttMs)}`) : 'waiting for phones'),
-      tile('Poor connections', fmt.int(s.poorNetwork), s.peers ? `${fmt.pct((s.poorNetwork / s.peers) * 100)} of users` : '–'),
-      tile('Used today', fmt.minutes((today.ms ?? 0) / 60_000), `${fmt.int(today.users ?? 0)} people · ${fmt.minutes((today.seatMs ?? 0) / 60_000)} on mic`),
+      tile('Online now', fmt.int(s.peers), `${fmt.int(s.rooms)} live rooms`, 'users'),
+      tile('On mic seats', fmt.int(s.seated), `${fmt.int(s.speakers)} mics on · ${fmt.int(s.cameras)} cameras`, 'mic'),
+      tile('Bandwidth out', fmt.bitrate(s.bitrateOut), `in ${fmt.bitrate(s.bitrateIn)}`, 'bandwidth'),
+      tile('Busiest CPU core', fmt.pct(s.cpuMax), `average ${fmt.pct(s.cpuAvg)}`, 'cpu'),
+      tile('Ping (average)', s.avgRttMs === null ? '–' : `${s.avgRttMs} ms`, lvl ? status(lvl, `slowest 5%: ${fmt.ms(s.p95RttMs)}`) : 'waiting for phones', 'ping'),
+      tile('Poor connections', fmt.int(s.poorNetwork), [s.peers ? `${fmt.pct((s.poorNetwork / s.peers) * 100)} of users` : '–', s.audioOnly ? ` · ${fmt.int(s.audioOnly)} on audio only` : ''].join(''), 'alert'),
+      tile('Used today', fmt.minutes((today.ms ?? 0) / 60_000), `${fmt.int(today.users ?? 0)} people · ${fmt.minutes((today.seatMs ?? 0) / 60_000)} on mic`, 'clock'),
     );
 
     const t = s.transport;

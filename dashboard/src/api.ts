@@ -23,7 +23,7 @@ export interface Snapshot {
   ts: number; rooms: number; peers: number; seated: number; speakers: number; cameras: number;
   bitrateIn: number; bitrateOut: number; cpuAvg: number; cpuMax: number; rss: number;
   workers: WorkerSample[]; transport: { udp: number; tcp: number; relay: number; unknown: number };
-  avgRttMs: number | null; p95RttMs: number | null; poorNetwork: number; eventLoopLagMs: number;
+  avgRttMs: number | null; p95RttMs: number | null; poorNetwork: number; audioOnly?: number; eventLoopLagMs: number;
 }
 export interface RoomSummary {
   id: string; peers: number; peak: number; seated: number; speakers: number; cameras: number;
@@ -33,7 +33,7 @@ export interface RoomSummary {
 export interface Seat { index: number; peerId: string | null; locked: boolean; micOn: boolean; hostMuted: boolean; reserved: 'host' | null }
 export interface Person {
   id: string; name: string; role: string; seat: number | null; connected: boolean; ip: string | null;
-  joinedAt: number; onMicMs: number; reconnects: number; micOn: boolean; cameraOn: boolean; listening: number;
+  joinedAt: number; onMicMs: number; reconnects: number; micOn: boolean; cameraOn: boolean; listening: number; audioOnly: boolean;
   client: { platform?: string; osVersion?: string; model?: string; appVersion?: string; sdkVersion?: string };
   net: { protocol: 'udp' | 'tcp' | null; relayed: boolean; bitrateIn: number; bitrateOut: number; sendScore: number | null; recvScore: number | null } | null;
   phone: { rttMs: number | null; jitterBufferMs: number | null; packetsLost: number; packetsReceived: number; protocol: string | null; relayed: boolean; sendFps?: number | null } | null;

@@ -9,6 +9,8 @@ import { mintToken, RoomIdSchema } from './auth.js';
 import { config } from './config.js';
 import { RtcError, toAckError } from './errors.js';
 import { allRooms, getRoom } from './rooms.js';
+import { latestSnapshot, prometheusText } from './metrics.js';
+import { PROTOCOL_VERSION } from './protocol.js';
 import { workerStats } from './workers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +50,9 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 function checkApiKey(req: IncomingMessage): void {
-  const given = Buffer.from(String(req.headers['x-api-key'] ?? ''));
+  // x-api-key header, or `Authorization: Bearer <API_KEY>` (what Prometheus sends).
+  const bearer = /^Bearer (.+)$/i.exec(String(req.headers.authorization ?? ''))?.[1];
+  const given = Buffer.from(String(req.headers['x-api-key'] ?? bearer ?? ''));
   const expected = Buffer.from(config.apiKey);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
     throw new RtcError('UNAUTHORIZED', 'Bad API key');
@@ -113,6 +117,12 @@ export async function handleHttp(req: IncomingMessage, res: ServerResponse): Pro
       });
     }
 
+    if (url.pathname === '/metrics' && req.method === 'GET') {
+      checkApiKey(req);
+      res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4', 'cache-control': 'no-store' });
+      return void res.end(prometheusText());
+    }
+
     if (config.devTokens && url.pathname === '/dev/token' && req.method === 'GET') {
       const q = Object.fromEntries(url.searchParams);
       return send(res, 200, { token: mintToken(MintSchema.parse(q)) });
@@ -134,6 +144,26 @@ export async function handleHttp(req: IncomingMessage, res: ServerResponse): Pro
 
     if (parts[0] !== 'v1') return send(res, 404, { error: 'Not found' });
     checkApiKey(req);
+
+    // Load for your backend's server picker (several servers: send each live to the least busy one).
+    if (parts[1] === 'load' && req.method === 'GET') {
+      const rooms = allRooms();
+      const s = latestSnapshot();
+      return send(res, 200, {
+        rooms: rooms.length,
+        peers: rooms.reduce((n, r) => n + r.peers.size, 0),
+        cameras: s?.cameras ?? 0,
+        cpuMax: s?.cpuMax ?? 0,
+        cpuAvg: s?.cpuAvg ?? 0,
+        bitrateOut: s?.bitrateOut ?? 0,
+        bitrateIn: s?.bitrateIn ?? 0,
+        avgRttMs: s?.avgRttMs ?? null,
+        workers: workerStats().length,
+        maxPeersPerRoom: config.room.maxPeers,
+        protocolVersion: PROTOCOL_VERSION,
+        uptimeSec: Math.round(process.uptime()),
+      });
+    }
 
     if (parts[1] === 'token' && req.method === 'POST') {
       return send(res, 200, { token: mintToken(MintSchema.parse(await readJson(req))) });
@@ -157,6 +187,11 @@ export async function handleHttp(req: IncomingMessage, res: ServerResponse): Pro
       if (req.method === 'POST' && action === 'kick') {
         const body = z.object({ peerId: z.string(), ban: z.boolean().optional() }).parse(await readJson(req));
         room.kick(null, body.peerId, body.ban ?? false);
+        return send(res, 200, {});
+      }
+      if (req.method === 'POST' && action === 'mute') {
+        const body = z.object({ peerId: z.string(), muted: z.boolean().default(true) }).parse(await readJson(req));
+        await room.hostMute(null, body.peerId, body.muted);
         return send(res, 200, {});
       }
       if (req.method === 'POST' && action === 'close') {

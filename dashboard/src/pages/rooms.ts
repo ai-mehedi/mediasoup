@@ -119,7 +119,7 @@ export const roomPage: Page = (main, [rawId]) => {
           { label: 'Seat', num: true, render: (p) => (p.seat === null ? '–' : String(p.seat)) },
           { label: 'Mic', render: (p) => (p.seat === null ? '–' : p.micOn ? 'on' : 'off') + (p.cameraOn ? ' · cam' : '') },
           { label: 'Phone', render: (p) => h('div', null, [p.client.platform, p.client.osVersion].filter(Boolean).join(' ') || '–', h('div', { class: 'muted', style: { fontSize: '11px' } }, [p.client.model, p.client.appVersion && `app ${p.client.appVersion}`].filter(Boolean).join(' · '))) },
-          { label: 'Connection', render: (p) => (p.connected ? connChip(p) : status('warning', 'reconnecting')) },
+          { label: 'Connection', render: (p) => (p.connected ? h('div', null, connChip(p), p.audioOnly ? h('div', { style: { marginTop: '4px' } }, status('warning', 'audio only')) : null) : status('warning', 'reconnecting')) },
           { label: 'Ping', num: true, render: (p) => { const l = rttLevel(p.phone?.rttMs); return l ? status(l, fmt.ms(p.phone?.rttMs)) : '–'; } },
           { label: 'Loss', num: true, render: loss },
           { label: 'Quality', num: true, render: quality },
@@ -160,7 +160,7 @@ export const roomPage: Page = (main, [rawId]) => {
       ...data.seats.map((s) => {
         const p = s.peerId ? byId.get(s.peerId) : undefined;
         const lock = h('button', { class: 'btn small', style: { marginTop: '6px' }, onclick: () => void act('lock', { index: s.index, locked: !s.locked }, s.locked ? 'Unlocked' : 'Locked') }, s.locked ? 'Unlock' : 'Lock');
-        return h('div', { class: 'seat' },
+        return h('div', { class: `seat${p ? ' taken' : ''}${p && s.micOn && !s.hostMuted ? ' speaking' : ''}${s.locked ? ' locked' : ''}` },
           h('div', { class: 'meta' }, `Seat ${s.index}${s.reserved === 'host' ? ' · host' : ''}${s.locked ? ' · locked' : ''}`),
           h('div', { class: 'who' }, p ? p.name : h('span', { class: 'muted' }, 'empty')),
           p ? h('div', { class: 'meta' }, s.hostMuted ? 'muted by host' : s.micOn ? 'mic on' : 'mic off') : null,

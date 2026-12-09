@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { log } from './logger.js';
 import { allRooms } from './rooms.js';
 import { store } from './store.js';
+import { evaluateWeakNet } from './weakNet.js';
 import { getWorkers } from './workers.js';
 
 const SAMPLE_MS = 5_000;
@@ -40,6 +41,8 @@ export interface Snapshot {
   p95RttMs: number | null;
   /** People with RTT > 250 ms, loss > 5 % or a low quality score. */
   poorNetwork: number;
+  /** People in weak network mode (video paused, audio only). */
+  audioOnly: number;
   eventLoopLagMs: number;
 }
 
@@ -88,13 +91,15 @@ async function sampleWorkers(): Promise<WorkerSample[]> {
 
 /** Polls every transport of every person (in chunks, so a big server stays smooth). */
 async function samplePeers() {
-  const peers = allRooms().flatMap((r) => [...r.peers.values()]);
+  const pairs = allRooms().flatMap((r) => [...r.peers.values()].map((peer) => ({ roomId: r.id, peer })));
+  const peers = pairs.map((x) => x.peer);
   const relayIps = new Set(config.turn.relayIps);
   const now = Date.now();
-  for (let i = 0; i < peers.length; i += 100) {
+  for (let i = 0; i < pairs.length; i += 100) {
     await Promise.all(
-      peers.slice(i, i + 100).map(async (peer) => {
+      pairs.slice(i, i + 100).map(async ({ roomId, peer }) => {
         let bitrateIn = 0;
+        let availableOut: number | null = null;
         let bitrateOut = 0;
         let protocol: 'udp' | 'tcp' | null = null;
         let remoteIp: string | null = null;
@@ -104,6 +109,9 @@ async function samplePeers() {
             if (!s) continue;
             bitrateIn += s.recvBitrate;
             bitrateOut += s.sendBitrate;
+            if (t.appData.direction === 'recv' && typeof s.availableOutgoingBitrate === 'number') {
+              availableOut = s.availableOutgoingBitrate;
+            }
             if (s.iceSelectedTuple) {
               protocol = s.iceSelectedTuple.protocol;
               remoteIp = s.iceSelectedTuple.remoteIp ?? null;
@@ -119,10 +127,12 @@ async function samplePeers() {
         }
         let recvSum = 0;
         let recvN = 0;
+        let videoScore: number | null = null;
         for (const c of peer.consumers.values()) {
           if (c.paused || c.producerPaused) continue;
           recvSum += c.score.score;
           recvN++;
+          if (c.kind === 'video') videoScore = videoScore === null ? c.score.score : Math.min(videoScore, c.score.score);
         }
         peer.net = {
           protocol,
@@ -134,6 +144,9 @@ async function samplePeers() {
           recvScore: recvN ? Math.round((recvSum / recvN) * 10) / 10 : null,
           updatedAt: now,
         };
+        await evaluateWeakNet(roomId, peer, availableOut, videoScore, now).catch((err) =>
+          log.warn('weak network check failed', { peerId: peer.id, err: String(err) }),
+        );
       }),
     );
   }
@@ -151,6 +164,7 @@ async function collect() {
   let bitrateIn = 0;
   let bitrateOut = 0;
   let poor = 0;
+  let audioOnly = 0;
   const transport = { udp: 0, tcp: 0, relay: 0, unknown: 0 };
   const rtts: number[] = [];
   for (const p of peers) {
@@ -169,6 +183,7 @@ async function collect() {
     const lossPct = cs && cs.packetsReceived > 0 ? (cs.packetsLost / (cs.packetsLost + cs.packetsReceived)) * 100 : 0;
     const lowScore = (p.net?.recvScore ?? 10) < 6 || (p.net?.sendScore ?? 10) < 6;
     if ((cs?.rttMs ?? 0) > 250 || lossPct > 5 || lowScore) poor++;
+    if (p.weakNet.audioOnly && p.weakNet.trialUntil === null) audioOnly++;
   }
   rtts.sort((a, b) => a - b);
   const cpuVals = workers.map((w) => w.cpu);
@@ -190,6 +205,7 @@ async function collect() {
     avgRttMs: rtts.length ? Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length) : null,
     p95RttMs: rtts.length ? rtts[Math.min(rtts.length - 1, Math.floor(rtts.length * 0.95))]! : null,
     poorNetwork: poor,
+    audioOnly,
     eventLoopLagMs: lagMs,
   };
   latest = snap;
@@ -244,6 +260,42 @@ export function startMetrics(): void {
 
 export function latestSnapshot(): Snapshot | null {
   return latest;
+}
+
+/** Prometheus text format for GET /metrics (scrape every 15-30 s; values are the latest 5 s sample). */
+export function prometheusText(): string {
+  const s = latest;
+  const lines: string[] = [];
+  const metric = (name: string, help: string, type: 'gauge' | 'counter', rows: [string, number | null][]) => {
+    lines.push(`# HELP partyrtc_${name} ${help}`, `# TYPE partyrtc_${name} ${type}`);
+    for (const [labels, v] of rows) if (v !== null && Number.isFinite(v)) lines.push(`partyrtc_${name}${labels} ${v}`);
+  };
+  metric('up', '1 while the server runs.', 'gauge', [['', 1]]);
+  metric('uptime_seconds', 'Process uptime.', 'gauge', [['', Math.round(process.uptime())]]);
+  if (s) {
+    metric('rooms', 'Live rooms.', 'gauge', [['', s.rooms]]);
+    metric('peers', 'People in rooms.', 'gauge', [['', s.peers]]);
+    metric('seated', 'People on a mic seat.', 'gauge', [['', s.seated]]);
+    metric('speakers', 'Mics switched on.', 'gauge', [['', s.speakers]]);
+    metric('cameras', 'Cameras switched on.', 'gauge', [['', s.cameras]]);
+    metric('bitrate_in_bps', 'Media received from phones, bit/s.', 'gauge', [['', s.bitrateIn]]);
+    metric('bitrate_out_bps', 'Media sent to phones, bit/s.', 'gauge', [['', s.bitrateOut]]);
+    metric('poor_network_peers', 'People with high ping, loss or a low quality score.', 'gauge', [['', s.poorNetwork]]);
+    metric('audio_only_peers', 'People in weak network mode (video paused).', 'gauge', [['', s.audioOnly]]);
+    metric('rtt_avg_ms', 'Average phone round trip time.', 'gauge', [['', s.avgRttMs]]);
+    metric('rtt_p95_ms', 'Slowest 5 % phone round trip time.', 'gauge', [['', s.p95RttMs]]);
+    metric('event_loop_lag_ms', 'Signaling event-loop lag.', 'gauge', [['', s.eventLoopLagMs]]);
+    metric('process_rss_bytes', 'Signaling process memory.', 'gauge', [['', s.rss]]);
+    metric('connections', 'People by how they connect.', 'gauge',
+      Object.entries(s.transport).map(([k, v]) => [`{transport="${k}"}`, v]));
+    metric('worker_cpu_percent', 'CPU of each mediasoup worker (% of one core).', 'gauge',
+      s.workers.map((w) => [`{worker="${w.index}"}`, w.cpu]));
+    metric('worker_peers', 'People assigned to each mediasoup worker.', 'gauge',
+      s.workers.map((w) => [`{worker="${w.index}"}`, w.peers]));
+    metric('worker_rss_bytes', 'Memory of each mediasoup worker.', 'gauge',
+      s.workers.map((w) => [`{worker="${w.index}"}`, w.rss]));
+  }
+  return lines.join('\n') + '\n';
 }
 
 export type HistoryPoint = Pick<Snapshot, 'ts' | 'peers' | 'rooms' | 'seated' | 'speakers' | 'bitrateIn' | 'bitrateOut' | 'cpuAvg' | 'cpuMax' | 'avgRttMs'>;

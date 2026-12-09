@@ -100,6 +100,22 @@ export const config = {
     presenceFlushMs: num('PRESENCE_FLUSH_MS', 250),
   },
 
+  /**
+   * Weak network mode: a viewer whose network can't carry even the lowest video layer gets the
+   * video paused (picture stays on the last frame) while audio keeps playing smoothly. Video is
+   * tried again after WEAK_NET_RETRY_SEC, then after twice as long each time it fails (max 2 min).
+   */
+  weakNet: {
+    enabled: bool('WEAK_NET_MODE', true),
+    /** Bad when the bandwidth estimate to the phone stays under this (kbit/s)... */
+    minKbps: num('WEAK_NET_MIN_KBPS', 100),
+    /** ...or mediasoup's 0-10 quality score of the video it receives is this or lower. */
+    minScore: num('WEAK_NET_MIN_SCORE', 4),
+    /** Bad samples in a row (one every 5 s) before switching to audio only. */
+    badSamples: num('WEAK_NET_BAD_SAMPLES', 2),
+    retrySec: num('WEAK_NET_RETRY_SEC', 20),
+  },
+
   turn: {
     urls: list('TURN_URLS'),
     /** coturn `static-auth-secret` (use-auth-secret mode). */

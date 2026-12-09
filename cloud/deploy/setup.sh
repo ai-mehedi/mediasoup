@@ -59,7 +59,7 @@ chmod 600 .env
 if [[ -n "$BEHIND" ]]; then
   echo "• Serving https://$DOMAIN through the media server's Caddy"
   mkdir -p /etc/partyrtc/caddy-sites
-  PORT="$(grep -E '^PANEL_PORT=' .env | cut -d= -f2)"
+  PORT="$(grep -E '^PANEL_PORT=' .env | cut -d= -f2 || true)"
   cat > /etc/partyrtc/caddy-sites/panel.caddy <<SITE
 # PartyRTC Cloud panel (written by cloud/deploy/setup.sh --behind-media)
 $DOMAIN {

@@ -1,12 +1,14 @@
 import './quiet.js';
 import { loadMasterKey, hashPassword, passwordProblem } from './crypto.js';
 import { all, openDb, run } from './db.js';
+import { fleetKey } from './ssh.js';
 
 /**
  * Account rescue from the server shell:
  *   npm run user -- list
  *   npm run user -- reset-password you@example.com 'new long password'
  *   npm run user -- reset-2fa you@example.com
+ *   npm run user -- ssh-key        the panel's public SSH key (to add a server without its password)
  */
 loadMasterKey();
 openDb();
@@ -28,7 +30,9 @@ if (cmd === 'list') {
 } else if (cmd === 'reset-2fa' && email) {
   const r = run('UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE email = ?', email);
   console.log(r.changes ? '2-step login turned off' : 'No such user');
+} else if (cmd === 'ssh-key') {
+  console.log(fleetKey().publicKey);
 } else {
-  console.log("Usage: npm run user -- list | reset-password <email> '<password>' | reset-2fa <email>");
+  console.log("Usage: npm run user -- list | reset-password <email> '<password>' | reset-2fa <email> | ssh-key");
   process.exit(1);
 }

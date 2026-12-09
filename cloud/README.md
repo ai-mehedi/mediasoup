@@ -27,6 +27,8 @@ sudo ./deploy/setup.sh cloud.example.com you@example.com ..
 ```
 
 Docker + Caddy (HTTPS). The script writes `.env` with a new `MASTER_KEY` and prints the setup code.
+Same machine as a media server? Add `--behind-media`: the media server's Caddy then serves the panel domain
+(update the media server first, so its Caddy reads `/etc/partyrtc/caddy-sites`).
 **Back up `.env` and the `fleet-data` volume.** Update with `git pull && docker compose up -d --build`.
 
 ## Releases from your computer or CI

@@ -39,6 +39,7 @@ services:
       UPSTREAM_PORT: ${PORT:-3000}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /etc/partyrtc/caddy-sites:/etc/caddy/sites:ro   # extra sites, e.g. the panel (may be empty)
       - caddy-data:/data       # certificates (also read by coturn for TLS)
       - caddy-config:/config
     logging: *logging

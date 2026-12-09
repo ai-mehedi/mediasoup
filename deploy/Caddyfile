@@ -18,3 +18,8 @@
 		-Server
 	}
 }
+
+# Extra sites on this machine, e.g. the PartyRTC Cloud panel when it runs here too
+# (cloud/deploy/setup.sh --behind-media writes /etc/partyrtc/caddy-sites/panel.caddy).
+# An empty folder is fine.
+import /etc/caddy/sites/*.caddy

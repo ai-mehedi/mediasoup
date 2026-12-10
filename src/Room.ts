@@ -390,9 +390,11 @@ export class Room {
       rtpCapabilities: caps,
       // Start paused; the client resumes once its track is wired up (avoids losing the first keyframe).
       paused: true,
-      // Simulcast video: start on the best layer; mediasoup steps down by itself when the phone's
-      // bandwidth drops, which keeps the frame rate smooth instead of freezing.
-      preferredLayers: { spatialLayer: 2, temporalLayer: 2 },
+      // Simulcast video: start on the middle layer (360p/540p). The app then asks for what its view
+      // needs with setVideoQuality (low for small seat tiles, high for full screen), so a room of
+      // many tiles doesn't make a cheap phone decode several 720p streams. mediasoup still steps
+      // down by itself when the phone's bandwidth drops.
+      preferredLayers: { spatialLayer: 1, temporalLayer: 2 },
       appData: { peerId: owner.peer.id, source: owner.producer.appData.source },
     });
     peer.consumers.set(consumer.id, consumer);

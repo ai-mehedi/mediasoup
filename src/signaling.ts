@@ -38,6 +38,7 @@ const schemas = {
   resumeConsumer: z.object({ consumerId: id }),
   setVideoQuality: z.object({ consumerId: id, quality: z.enum(['low', 'medium', 'high']) }),
   requestKeyFrame: z.object({ consumerId: id }),
+  closeConsumer: z.object({ consumerId: id }),
   reportStats: z.object({
     rttMs: nullableNum,
     protocol: z.enum(['udp', 'tcp']).nullable(),
@@ -83,6 +84,7 @@ const handlers: Omit<Handlers, 'join'> = {
   resumeConsumer: async (d, { room, peer }) => (await room.resumeConsumer(peer, d.consumerId), {}),
   setVideoQuality: async (d, { room, peer }) => (await room.setVideoQuality(peer, d.consumerId, d.quality), {}),
   requestKeyFrame: async (d, { room, peer }) => (await room.requestKeyFrame(peer, d.consumerId), {}),
+  closeConsumer: (d, { room, peer }) => (room.closeConsumer(peer, d.consumerId), {}),
   reportStats: (d, { room, peer }) => (room.reportStats(peer, d), {}),
   takeSeat: (d, { room, peer }) => room.takeSeat(peer, d.index),
   leaveSeat: (_, { room, peer }) => (room.leaveSeat(peer), {}),

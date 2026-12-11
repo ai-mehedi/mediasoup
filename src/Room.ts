@@ -445,6 +445,14 @@ export class Room {
     if (consumer.kind === 'video') await consumer.requestKeyFrame();
   }
 
+  /** The client stops receiving this stream (it may consume the producer again, e.g. with a software decoder). */
+  closeConsumer(peer: Peer, consumerId: string): void {
+    const consumer = peer.consumers.get(consumerId);
+    if (!consumer) return;
+    consumer.close();
+    peer.consumers.delete(consumerId);
+  }
+
   reportStats(peer: Peer, report: ClientStatsReport): void {
     if (!peer.statsBucket.take()) return;
     peer.recordClientStats(report);

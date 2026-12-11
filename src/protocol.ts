@@ -142,6 +142,8 @@ export interface ClientRequests {
   /** Ask for a lower/higher simulcast layer, e.g. 'low' for small grid tiles. Video only. */
   setVideoQuality: [{ consumerId: string; quality: VideoQuality }, Empty];
   requestKeyFrame: [{ consumerId: string }, Empty];
+  /** Stop receiving one stream, e.g. to consume it again with another decoder. */
+  closeConsumer: [{ consumerId: string }, Empty];
   reportStats: [ClientStatsReport, Empty];
 
   /** Omit index to take the first free seat. Moving between seats is allowed. */

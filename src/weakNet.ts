@@ -33,7 +33,10 @@ export async function evaluateWeakNet(
   const lowScore = videoScore !== null && videoScore <= cfg.minScore;
 
   if (!st.audioOnly) {
-    const lowBandwidth = videoScore !== null && availableOut !== null && availableOut < cfg.minKbps * 1000;
+    // The bandwidth estimate alone is not enough: it is often low while video plays perfectly
+    // (score 10). Only count it when the video quality is also slipping.
+    const lowBandwidth =
+      videoScore !== null && videoScore < 7 && availableOut !== null && availableOut < cfg.minKbps * 1000;
     st.badSamples = lowScore || lowBandwidth ? st.badSamples + 1 : 0;
     if (st.badSamples < cfg.badSamples) return;
     st.audioOnly = true;

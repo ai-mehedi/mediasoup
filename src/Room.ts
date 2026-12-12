@@ -326,6 +326,10 @@ export class Room {
     const producer = await transport.produce<ProducerAppData>({
       kind,
       rtpParameters: rtpParameters as ms.RtpParameters,
+      // Every viewer who joins, resumes or changes quality asks for a keyframe. Without a limit a busy
+      // room floods the host's phone with them, its upload clogs and the video freezes for everyone.
+      // Send the host at most one keyframe request per second; all viewers share that keyframe.
+      ...(kind === 'video' ? { keyFrameRequestDelay: 1000 } : {}),
       appData: { peerId: peer.id, source },
     });
     peer.producers.set(producer.id, producer);

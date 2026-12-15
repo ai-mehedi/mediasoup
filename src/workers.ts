@@ -6,7 +6,11 @@ import { log } from './logger.js';
 /**
  * Low-latency codec set. Opus with in-band FEC (recovers lost packets without
  * retransmission delay) and DTX (sends almost nothing while a mic is silent).
- * Video codecs are included so the same rooms can carry camera later.
+ *
+ * Video is VP8 only. H.264 was removed because many Android phones (MediaTek, Unisoc and some
+ * others) receive H.264 packets but never decode a frame, so viewers saw a black screen while
+ * the sound played. Every WebRTC build decodes VP8 in software (libvpx), so it plays on any phone.
+ * Apps offered no H.264 by the router fall back to VP8 on their own, old app versions included.
  */
 export const mediaCodecs: ms.RouterRtpCodecCapability[] = [
   {
@@ -21,17 +25,6 @@ export const mediaCodecs: ms.RouterRtpCodecCapability[] = [
     mimeType: 'video/VP8',
     clockRate: 90000,
     parameters: { 'x-google-start-bitrate': 1000 },
-  },
-  {
-    kind: 'video',
-    mimeType: 'video/H264',
-    clockRate: 90000,
-    parameters: {
-      'packetization-mode': 1,
-      'profile-level-id': '42e01f',
-      'level-asymmetry-allowed': 1,
-      'x-google-start-bitrate': 1000,
-    },
   },
 ];
 

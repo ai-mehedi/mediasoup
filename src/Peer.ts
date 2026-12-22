@@ -52,6 +52,8 @@ export const freshWeakNet = (): WeakNetState => ({
 export class Peer {
   connected = true;
   seat: number | null = null;
+  /** The host muted this person's mic (also when your backend manages seats, so there is no partyrtc seat). */
+  hostMuted = false;
   /** From the token: true/false when your backend manages seats, undefined = partyrtc seats decide. */
   publish: boolean | undefined = undefined;
   graceTimer: NodeJS.Timeout | null = null;

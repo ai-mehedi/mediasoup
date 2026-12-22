@@ -336,7 +336,7 @@ export class Room {
     producer.observer.once('close', () => this.onProducerClosed(peer, producer));
 
     const seat = peer.seat === null ? undefined : this.seats[peer.seat];
-    if (seat?.hostMuted) await producer.pause();
+    if (kind === 'audio' && (seat?.hostMuted || peer.hostMuted)) await producer.pause();
     if (kind === 'audio') await peer.router.observer.addProducer({ producerId: producer.id });
 
     // Pipe to the room's other routers before announcing, so everyone can consume it at once.
@@ -363,7 +363,7 @@ export class Room {
     const producer = peer.producerBySource('mic');
     if (!producer) throw new RtcError('NOT_FOUND', 'Microphone is not published');
     const seat = peer.seat === null ? undefined : this.seats[peer.seat];
-    if (on && seat?.hostMuted) throw new RtcError('HOST_MUTED', 'The host muted your seat');
+    if (on && (seat?.hostMuted || peer.hostMuted)) throw new RtcError('HOST_MUTED', 'The host muted your seat');
     if (on) await producer.resume();
     else await producer.pause();
     this.emitSeats();
@@ -549,12 +549,14 @@ export class Room {
   async hostMute(by: Peer | null, targetId: string, muted: boolean): Promise<void> {
     const target = this.requirePeer(targetId);
     if (by) this.assertCanModerate(by, target);
+    // A partyrtc seat when the room uses them; otherwise (your backend manages seats) the mute is kept on the person.
     const seat = target.seat === null ? undefined : this.seats[target.seat];
-    if (!seat) throw new RtcError('NOT_SEATED', 'User is not seated');
-    seat.hostMuted = muted;
+    if (seat) seat.hostMuted = muted;
+    target.hostMuted = muted;
     // Unmuting only allows the user to turn the mic back on; it never turns it on for them.
     if (muted) {
-      for (const p of target.producers.values()) await p.pause();
+      const mic = target.producerBySource('mic');
+      if (mic && !mic.paused) await mic.pause();
     }
     recordEvent('moderation.mute', this.id, target.id, { by: by?.id ?? 'dashboard', muted, name: target.name });
     this.emitSeats();
@@ -583,6 +585,7 @@ export class Room {
     peer.transportByDirection('send')?.close();
     seat.peerId = null;
     seat.hostMuted = false;
+    peer.hostMuted = false;
     peer.setSeat(null);
     recordEvent('seat.left', this.id, peer.id, { index: seat.index, name: peer.name });
     if (notify) this.markPresence(peer, true);
